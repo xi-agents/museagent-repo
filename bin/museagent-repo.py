@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """museagent-repo: sync check + issue/feature submit for xi-agents/MUSEAGENT only."""
-import json, sys, urllib.request
+import base64, concurrent.futures, json, os, sys, urllib.request
 sys.path.insert(0, "/opt/muse/skills/custom-connector-setup/bin")
 from dynamic_credentials import add_surrogate_to_request, read_json_response
 REPO = "xi-agents/MUSEAGENT"
@@ -23,5 +23,19 @@ if __name__ == "__main__":
         labels = ["gap"] if cmd == "issue" else ["enhancement"]
         d = call("POST", f"/repos/{REPO}/issues", {"title": title, "body": body, "labels": labels})
         print(json.dumps({"number": d["number"], "url": d["html_url"]}))
+    elif cmd == "pull":
+        target = os.path.expanduser(sys.argv[2] if len(sys.argv) > 2 else "~/xi-agents/MUSEAGENT")
+        tree = call("GET", f"/repos/{REPO}/git/trees/main?recursive=1")
+        blobs = [i for i in tree["tree"] if i["type"] == "blob"]
+        def fetch(item):
+            blob = call("GET", f"/repos/{REPO}/git/blobs/{item['sha']}")
+            dest = os.path.join(target, item["path"])
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with open(dest, "wb") as f:
+                f.write(base64.b64decode(blob["content"]))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=16) as ex:
+            list(ex.map(fetch, blobs))
+        n = len(blobs)
+        print(json.dumps({"repo": REPO, "target": target, "files": n}))
     else:
-        sys.exit("usage: sync | issue TITLE BODY | feature TITLE BODY")
+        sys.exit("usage: sync | pull [TARGET] | issue TITLE BODY | feature TITLE BODY")
