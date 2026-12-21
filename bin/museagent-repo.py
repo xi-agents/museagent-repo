@@ -36,6 +36,9 @@ if __name__ == "__main__":
         with concurrent.futures.ThreadPoolExecutor(max_workers=16) as ex:
             list(ex.map(fetch, blobs))
         n = len(blobs)
-        print(json.dumps({"repo": REPO, "target": target, "files": n}))
+        head = call("GET", f"/repos/{REPO}/commits/main")["sha"]
+        with open(os.path.join(target, ".museagent-sync.json"), "w") as f:
+            json.dump({"repo": REPO, "main": head}, f)
+        print(json.dumps({"repo": REPO, "target": target, "files": n, "main": head}))
     else:
         sys.exit("usage: sync | pull [TARGET] | issue TITLE BODY | feature TITLE BODY")
